@@ -29,7 +29,7 @@ inputs:
     required: false
     default: "20"
   package-manager:
-    description: "Package manager to use (npm or yarn)"
+    description: "Package manager to use (npm, yarn, or pnpm)"
     default: "npm"
     required: false
   npm-install:
@@ -80,8 +80,10 @@ runs:
           ssh -p ${{ inputs.ssh-port }} ${{ inputs.ftp-username }}@${{ inputs.ftp-server }} 'export PATH=$PATH:/opt/plesk/node/${{ inputs.node-version }}/bin && cd ${{ inputs.remote-dir }} && npm ci'
         elif [ "${{ inputs.package-manager }}" == "yarn" ]; then
           ssh -p ${{ inputs.ssh-port }} ${{ inputs.ftp-username }}@${{ inputs.ftp-server }} 'export PATH=$PATH:/opt/plesk/node/${{ inputs.node-version }}/bin && cd ${{ inputs.remote-dir }} && yarn install --frozen-lockfile'
+        elif [ "${{ inputs.package-manager }}" == "pnpm" ]; then
+          ssh -p ${{ inputs.ssh-port }} ${{ inputs.ftp-username }}@${{ inputs.ftp-server }} 'export PATH=$PATH:/opt/plesk/node/${{ inputs.node-version }}/bin && cd ${{ inputs.remote-dir }} && corepack enable pnpm && pnpm install'
         else
-          echo "Invalid package manager specified. Use 'npm' or 'yarn'."
+          echo "Invalid package manager specified. Use 'npm', 'yarn', or 'pnpm'."
           exit 1
         fi
       shell: bash
