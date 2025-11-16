@@ -70,7 +70,12 @@ runs:
     - name: Deploy to Plesk
       id: deploy-to-plesk
       run: |
-        scp -o StrictHostKeyChecking=yes -P ${{ inputs.ssh-port }} -r ${{ inputs.files-to-copy }} ${{ inputs.ftp-username }}@${{ inputs.ftp-server }}:${{ inputs.remote-dir }}
+        SOURCE="${{ inputs.files-to-copy }}"
+        # If source is a directory, append /. to copy contents only (not the directory itself)
+        if [ -d "$SOURCE" ]; then
+          SOURCE="$SOURCE/."
+        fi
+        scp -o StrictHostKeyChecking=yes -P ${{ inputs.ssh-port }} -r "$SOURCE" ${{ inputs.ftp-username }}@${{ inputs.ftp-server }}:${{ inputs.remote-dir }}
       shell: bash
 
     - name: Install dependencies
