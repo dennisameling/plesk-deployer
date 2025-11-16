@@ -13,6 +13,10 @@ inputs:
   ftp-server:
     description: "FTP server address"
     required: true
+  ssh-port:
+    description: "SSH port for connection"
+    required: false
+    default: "22"
   files-to-copy:
     description: "Files or directories to copy to the server"
     required: true
@@ -25,7 +29,7 @@ inputs:
     required: false
     default: "20"
   package-manager:
-    description: "Package manager to use (npm or yarn)"
+    description: "Package manager to use (npm, yarn, or pnpm)"
     default: "npm"
     required: false
   npm-install:
@@ -54,30 +58,37 @@ runs:
 
     - name: Add server to known hosts
       run: |
-        ssh-keyscan -H ${{ inputs.ftp-server }} >> ~/.ssh/known_hosts
+        ssh-keyscan -H -p ${{ inputs.ssh-port }} ${{ inputs.ftp-server }} >> ~/.ssh/known_hosts
       shell: bash
 
     - name: Clean remote directory
       if: ${{ inputs.clean-remote-dir == 'true' }}
       run: |
-        ssh ${{ inputs.ftp-username }}@${{ inputs.ftp-server }} 'rm -rf ${{ inputs.remote-dir }}/*'
+        ssh -p ${{ inputs.ssh-port }} ${{ inputs.ftp-username }}@${{ inputs.ftp-server }} 'rm -rf ${{ inputs.remote-dir }}/*'
       shell: bash
 
     - name: Deploy to Plesk
       id: deploy-to-plesk
       run: |
-        scp -o StrictHostKeyChecking=yes -r ${{ inputs.files-to-copy }} ${{ inputs.ftp-username }}@${{ inputs.ftp-server }}:${{ inputs.remote-dir }}
+        SOURCE="${{ inputs.files-to-copy }}"
+        # If source is a directory, append /. to copy contents only (not the directory itself)
+        if [ -d "$SOURCE" ]; then
+          SOURCE="$SOURCE/."
+        fi
+        scp -o StrictHostKeyChecking=yes -P ${{ inputs.ssh-port }} -r "$SOURCE" ${{ inputs.ftp-username }}@${{ inputs.ftp-server }}:${{ inputs.remote-dir }}
       shell: bash
 
     - name: Install dependencies
       if: ${{ inputs.npm-install == 'true' }}
       run: |
         if [ "${{ inputs.package-manager }}" == "npm" ]; then
-          ssh ${{ inputs.ftp-username }}@${{ inputs.ftp-server }} 'export PATH=$PATH:/opt/plesk/node/${{ inputs.node-version }}/bin && cd ${{ inputs.remote-dir }} && npm ci'
+          ssh -p ${{ inputs.ssh-port }} ${{ inputs.ftp-username }}@${{ inputs.ftp-server }} 'export PATH=$PATH:/opt/plesk/node/${{ inputs.node-version }}/bin && cd ${{ inputs.remote-dir }} && npm ci'
         elif [ "${{ inputs.package-manager }}" == "yarn" ]; then
-          ssh ${{ inputs.ftp-username }}@${{ inputs.ftp-server }} 'export PATH=$PATH:/opt/plesk/node/${{ inputs.node-version }}/bin && cd ${{ inputs.remote-dir }} && yarn install --frozen-lockfile'
+          ssh -p ${{ inputs.ssh-port }} ${{ inputs.ftp-username }}@${{ inputs.ftp-server }} 'export PATH=$PATH:/opt/plesk/node/${{ inputs.node-version }}/bin && cd ${{ inputs.remote-dir }} && yarn install --frozen-lockfile'
+        elif [ "${{ inputs.package-manager }}" == "pnpm" ]; then
+          ssh -p ${{ inputs.ssh-port }} ${{ inputs.ftp-username }}@${{ inputs.ftp-server }} 'export PATH=$PATH:/opt/plesk/node/${{ inputs.node-version }}/bin && cd ${{ inputs.remote-dir }} && corepack enable pnpm && pnpm install'
         else
-          echo "Invalid package manager specified. Use 'npm' or 'yarn'."
+          echo "Invalid package manager specified. Use 'npm', 'yarn', or 'pnpm'."
           exit 1
         fi
       shell: bash
@@ -85,5 +96,5 @@ runs:
     - name: Restart application
       if: ${{ inputs.restart == 'true' }}
       run: |
-        ssh ${{ inputs.ftp-username }}@${{ inputs.ftp-server }} 'cd ${{ inputs.remote-dir }} && touch tmp/restart.txt'
+        ssh -p ${{ inputs.ssh-port }} ${{ inputs.ftp-username }}@${{ inputs.ftp-server }} 'cd ${{ inputs.remote-dir }} && touch tmp/restart.txt'
       shell: bash
